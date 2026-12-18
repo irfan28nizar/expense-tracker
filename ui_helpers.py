@@ -10,6 +10,7 @@ import streamlit as st
 
 from expense_tracker import config, db
 from expense_tracker.analytics import shift_month
+from expense_tracker.auth import User
 from expense_tracker.models import format_money, month_key
 
 
@@ -19,6 +20,23 @@ def get_connection() -> sqlite3.Connection:
     conn = db.connect()
     db.init_db(conn)
     return conn
+
+
+def current_user() -> User:
+    """The signed-in user. app.py only routes to data pages when one exists."""
+    user = st.session_state.get("user")
+    if user is None:
+        st.stop()
+    return user
+
+
+def sign_in(user: User) -> None:
+    st.session_state.clear()  # drop any state left from a previous account
+    st.session_state["user"] = user
+
+
+def sign_out() -> None:
+    st.session_state.clear()
 
 
 def money(cents: int) -> str:

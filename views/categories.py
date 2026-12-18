@@ -4,10 +4,11 @@ import streamlit as st
 
 from expense_tracker import repository
 from expense_tracker.models import ValidationError
-from ui_helpers import flash, get_connection
+from ui_helpers import current_user, flash, get_connection
 
 conn = get_connection()
-categories = repository.list_categories(conn)
+uid = current_user().id
+categories = repository.list_categories(conn, uid)
 
 st.title("🏷️ Categories")
 
@@ -17,7 +18,7 @@ with st.form("add_category", clear_on_submit=True):
     color = c2.color_picker("Color", "#4C78A8")
     if st.form_submit_button("Add category", type="primary"):
         try:
-            repository.add_category(conn, name, color.upper())
+            repository.add_category(conn, uid, name, color.upper())
             flash(f"Added category '{name.strip()}'.")
             st.rerun()
         except ValidationError as exc:
@@ -39,14 +40,14 @@ for cat in categories:
             delete = b2.form_submit_button("Delete", width="stretch")
         if save:
             try:
-                repository.update_category(conn, cat.id, new_name, new_color.upper())
+                repository.update_category(conn, uid, cat.id, new_name, new_color.upper())
                 flash("Category updated.")
                 st.rerun()
             except ValidationError as exc:
                 st.error(str(exc))
         if delete:
             try:
-                repository.delete_category(conn, cat.id)
+                repository.delete_category(conn, uid, cat.id)
                 flash(f"Deleted '{cat.name}'.", "info")
                 st.rerun()
             except ValidationError as exc:

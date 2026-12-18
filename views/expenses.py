@@ -7,10 +7,11 @@ import streamlit as st
 from expense_tracker import analytics, repository
 from expense_tracker.analytics import month_bounds
 from expense_tracker.models import ValidationError, month_key
-from ui_helpers import flash, get_connection, money, money_units
+from ui_helpers import current_user, flash, get_connection, money, money_units
 
 conn = get_connection()
-categories = repository.list_categories(conn)
+uid = current_user().id
+categories = repository.list_categories(conn, uid)
 cat_by_id = {c.id: c for c in categories}
 
 st.title("💸 Expenses")
@@ -33,7 +34,7 @@ with st.expander("➕ Add an expense", expanded=True):
         )
         if st.form_submit_button("Add expense", type="primary"):
             try:
-                repository.add_expense(conn, amount, category_id, spent_on, description)
+                repository.add_expense(conn, uid, amount, category_id, spent_on, description)
                 flash(f"Added {money_units(amount)} to {cat_by_id[category_id].name}.")
                 st.rerun()
             except ValidationError as exc:
@@ -56,7 +57,7 @@ if isinstance(date_range, (tuple, list)):
 else:
     start = end = date_range
 
-expenses = repository.list_expenses(conn, start, end, selected_cats or None, search or None)
+expenses = repository.list_expenses(conn, uid, start, end, selected_cats or None, search or None)
 df = analytics.expenses_dataframe(expenses)
 
 m1, m2, m3 = st.columns(3)
@@ -111,12 +112,12 @@ if selected_rows:
         delete = b2.form_submit_button("Delete", width="stretch")
     if save:
         try:
-            repository.update_expense(conn, exp.id, new_amount, new_cat, new_date, new_desc)
+            repository.update_expense(conn, uid, exp.id, new_amount, new_cat, new_date, new_desc)
             flash("Expense updated.")
             st.rerun()
         except ValidationError as exc:
             st.error(str(exc))
     if delete:
-        repository.delete_expense(conn, exp.id)
+        repository.delete_expense(conn, uid, exp.id)
         flash("Expense deleted.", "info")
         st.rerun()

@@ -5,12 +5,13 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from expense_tracker import analytics
-from ui_helpers import get_connection, money, money_units, month_label, month_picker
+from ui_helpers import current_user, get_connection, money, money_units, month_label, month_picker
 
 conn = get_connection()
+uid = current_user().id
 month = month_picker()
-summary = analytics.month_summary(conn, month)
-breakdown = analytics.category_breakdown(conn, month)
+summary = analytics.month_summary(conn, uid, month)
+breakdown = analytics.category_breakdown(conn, uid, month)
 
 st.title(f"📊 {month_label(month)}")
 
@@ -94,7 +95,7 @@ with right:
         st.plotly_chart(pie)
 
 st.subheader("Cumulative spending this month")
-daily = analytics.daily_spending(conn, month)
+daily = analytics.daily_spending(conn, uid, month)
 line = go.Figure()
 line.add_bar(name="Daily", x=daily["date"], y=daily["spent"], marker_color="#B0C4DE", opacity=0.7)
 line.add_scatter(name="Cumulative", x=daily["date"], y=daily["cumulative"], mode="lines",
@@ -106,7 +107,7 @@ line.update_layout(height=340, margin=dict(t=10, b=10), legend=dict(orientation=
 st.plotly_chart(line)
 
 st.subheader("Last 6 months")
-trend = analytics.monthly_trend(conn, month, months=6)
+trend = analytics.monthly_trend(conn, uid, month, months=6)
 trend["label"] = trend["month"].map(month_label)
 tfig = go.Figure()
 tfig.add_bar(name="Spent", x=trend["label"], y=trend["spent"], marker_color="#29335C")

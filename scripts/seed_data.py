@@ -1,9 +1,12 @@
-"""Populate the database with ~6 months of realistic demo data.
+"""Create a demo account and fill it with ~6 months of realistic data.
 
 Usage:
-    python scripts/seed_data.py            # add demo data to data/expenses.db
-    python scripts/seed_data.py --reset    # wipe expenses & budgets first
-    python scripts/seed_data.py --months 12 --seed 7
+    python scripts/seed_data.py            # account "demo" / password "demo1234"
+    python scripts/seed_data.py --reset    # wipe that account's expenses & budgets first
+    python scripts/seed_data.py --user alice --password s3cret-pass --months 12 --seed 7
+
+Demo credentials are for local testing only. Don't seed a known password into a
+database that is exposed to other people.
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from expense_tracker import config, db, repository  # noqa: E402
+from expense_tracker import auth, config, db, repository  # noqa: E402
 from expense_tracker.analytics import month_bounds, shift_month  # noqa: E402
 from expense_tracker.models import month_key  # noqa: E402
 
@@ -37,19 +40,33 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--months", type=int, default=6, help="number of months to generate (default 6)")
     parser.add_argument("--seed", type=int, default=42, help="random seed for reproducible data")
-    parser.add_argument("--reset", action="store_true", help="delete existing expenses and budgets first")
+    parser.add_argument("--reset", action="store_true", help="delete the account's expenses and budgets first")
+    parser.add_argument("--user", default="demo", help="account to seed (created if missing)")
+    parser.add_argument("--password", default="demo1234", help="password used when creating the account")
     args = parser.parse_args()
 
     rng = random.Random(args.seed)
     conn = db.connect()
     db.init_db(conn)
 
+    row = conn.execute("SELECT id FROM users WHERE username = ?", (args.user,)).fetchone()
+    if row:
+        uid = row["id"]
+        print(f"Using existing account '{args.user}'.")
+    else:
+        uid = auth.create_user(conn, args.user, args.password).id
+        print(f"Created account '{args.user}' with password '{args.password}'.")
+
     if args.reset:
         with db.transaction(conn):
-            conn.execute("DELETE FROM expenses")
-            conn.execute("DELETE FROM budgets")
+            conn.execute("DELETE FROM expenses WHERE user_id = ?", (uid,))
+            conn.execute(
+                "DELETE FROM budgets WHERE category_id IN "
+                "(SELECT id FROM categories WHERE user_id = ?)",
+                (uid,),
+            )
 
-    cat_ids = {c.name: c.id for c in repository.list_categories(conn)}
+    cat_ids = {c.name: c.id for c in repository.list_categories(conn, uid)}
     today = date.today()
     current = month_key(today)
     n_expenses = n_budgets = 0
@@ -63,7 +80,7 @@ def main() -> None:
         for name, (budget, items) in PROFILE.items():
             if name not in cat_ids:
                 continue
-            repository.set_budget(conn, cat_ids[name], month, budget)
+            repository.set_budget(conn, uid, cat_ids[name], month, budget)
             n_budgets += 1
             for desc, lo, hi, per_month in items:
                 # Scale expected count for a partial current month.
@@ -72,10 +89,10 @@ def main() -> None:
                 for _ in range(count):
                     spent_on = first + timedelta(days=rng.randrange(days))
                     amount = round(rng.uniform(lo, hi), 2)
-                    repository.add_expense(conn, amount, cat_ids[name], spent_on, desc)
+                    repository.add_expense(conn, uid, amount, cat_ids[name], spent_on, desc)
                     n_expenses += 1
 
-    print(f"Seeded {n_expenses} expenses and {n_budgets} budgets into {config.DB_PATH}")
+    print(f"Seeded {n_expenses} expenses and {n_budgets} budgets for '{args.user}' into {config.DB_PATH}")
 
 
 if __name__ == "__main__":

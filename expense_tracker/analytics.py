@@ -47,26 +47,28 @@ class MonthSummary:
         return (self.total_cents - self.previous_total_cents) / self.previous_total_cents * 100
 
 
-def _month_total(conn: sqlite3.Connection, month: str) -> tuple:
+def _month_total(conn: sqlite3.Connection, user_id: int, month: str) -> tuple:
     start, end = month_bounds(month)
     row = conn.execute(
         "SELECT COALESCE(SUM(amount_cents), 0), COUNT(*) FROM expenses "
-        "WHERE spent_on BETWEEN ? AND ?",
-        (start.isoformat(), end.isoformat()),
+        "WHERE user_id = ? AND spent_on BETWEEN ? AND ?",
+        (user_id, start.isoformat(), end.isoformat()),
     ).fetchone()
     return int(row[0]), int(row[1])
 
 
-def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
-    total, count = _month_total(conn, month)
-    prev_total, _ = _month_total(conn, shift_month(month, -1))
+def month_summary(conn: sqlite3.Connection, user_id: int, month: str) -> MonthSummary:
+    total, count = _month_total(conn, user_id, month)
+    prev_total, _ = _month_total(conn, user_id, shift_month(month, -1))
     (budget,) = conn.execute(
-        "SELECT COALESCE(SUM(amount_cents), 0) FROM budgets WHERE month = ?", (month,)
+        "SELECT COALESCE(SUM(b.amount_cents), 0) FROM budgets b "
+        "JOIN categories c ON c.id = b.category_id WHERE c.user_id = ? AND b.month = ?",
+        (user_id, month),
     ).fetchone()
     return MonthSummary(month, total, int(budget), count, prev_total)
 
 
-def category_breakdown(conn: sqlite3.Connection, month: str) -> pd.DataFrame:
+def category_breakdown(conn: sqlite3.Connection, user_id: int, month: str) -> pd.DataFrame:
     """Spent vs. budget per category for a month.
 
     Columns: category, color, spent, budget, remaining, used_pct, status.
@@ -82,20 +84,20 @@ def category_breakdown(conn: sqlite3.Connection, month: str) -> pd.DataFrame:
         FROM categories c
         LEFT JOIN (
             SELECT category_id, SUM(amount_cents) AS spent
-            FROM expenses WHERE spent_on BETWEEN ? AND ?
+            FROM expenses WHERE user_id = ? AND spent_on BETWEEN ? AND ?
             GROUP BY category_id
         ) s ON s.category_id = c.id
         LEFT JOIN budgets b ON b.category_id = c.id AND b.month = ?
-        WHERE s.spent IS NOT NULL OR b.amount_cents IS NOT NULL
+        WHERE c.user_id = ? AND (s.spent IS NOT NULL OR b.amount_cents IS NOT NULL)
         ORDER BY spent_cents DESC, c.name
         """,
-        (start.isoformat(), end.isoformat(), month),
+        (user_id, start.isoformat(), end.isoformat(), month, user_id),
     ).fetchall()
 
     df = pd.DataFrame(
         [dict(r) for r in rows],
         columns=["category", "color", "spent_cents", "budget_cents"],
-    )
+    ).astype({"spent_cents": "int64", "budget_cents": "int64"})  # keeps dtypes when empty
     df["spent"] = df["spent_cents"] / 100
     df["budget"] = df["budget_cents"] / 100
     df["remaining"] = df["budget"] - df["spent"]
@@ -115,13 +117,13 @@ def _status(spent: int, budget: int) -> str:
     return "On track"
 
 
-def daily_spending(conn: sqlite3.Connection, month: str) -> pd.DataFrame:
+def daily_spending(conn: sqlite3.Connection, user_id: int, month: str) -> pd.DataFrame:
     """Daily totals for every day of the month (zeros filled) plus a cumulative column."""
     start, end = month_bounds(month)
     rows = conn.execute(
         "SELECT spent_on, SUM(amount_cents) AS cents FROM expenses "
-        "WHERE spent_on BETWEEN ? AND ? GROUP BY spent_on",
-        (start.isoformat(), end.isoformat()),
+        "WHERE user_id = ? AND spent_on BETWEEN ? AND ? GROUP BY spent_on",
+        (user_id, start.isoformat(), end.isoformat()),
     ).fetchall()
     by_day = {r["spent_on"]: r["cents"] / 100 for r in rows}
     days = pd.date_range(start, end, freq="D")
@@ -131,7 +133,9 @@ def daily_spending(conn: sqlite3.Connection, month: str) -> pd.DataFrame:
     return df
 
 
-def monthly_trend(conn: sqlite3.Connection, end_month: str, months: int = 6) -> pd.DataFrame:
+def monthly_trend(
+    conn: sqlite3.Connection, user_id: int, end_month: str, months: int = 6
+) -> pd.DataFrame:
     """Total spending and total budget for the `months` months ending at `end_month`."""
     keys: List[str] = [shift_month(end_month, -i) for i in range(months - 1, -1, -1)]
     first_day, _ = month_bounds(keys[0])
@@ -141,16 +145,17 @@ def monthly_trend(conn: sqlite3.Connection, end_month: str, months: int = 6) -> 
         r[0]: r[1] / 100
         for r in conn.execute(
             "SELECT substr(spent_on, 1, 7) AS m, SUM(amount_cents) FROM expenses "
-            "WHERE spent_on BETWEEN ? AND ? GROUP BY m",
-            (first_day.isoformat(), last_day.isoformat()),
+            "WHERE user_id = ? AND spent_on BETWEEN ? AND ? GROUP BY m",
+            (user_id, first_day.isoformat(), last_day.isoformat()),
         )
     }
     budget = {
         r[0]: r[1] / 100
         for r in conn.execute(
-            "SELECT month, SUM(amount_cents) FROM budgets WHERE month BETWEEN ? AND ? "
-            "GROUP BY month",
-            (keys[0], keys[-1]),
+            "SELECT b.month, SUM(b.amount_cents) FROM budgets b "
+            "JOIN categories c ON c.id = b.category_id "
+            "WHERE c.user_id = ? AND b.month BETWEEN ? AND ? GROUP BY b.month",
+            (user_id, keys[0], keys[-1]),
         )
     }
     return pd.DataFrame(
