@@ -7,7 +7,7 @@ per category, and see where your money goes on an interactive dashboard.
 ![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.46%2B-FF4B4B?logo=streamlit&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-3-003B57?logo=sqlite&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-53%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-54%20passing-brightgreen)
 
 ---
 
@@ -74,6 +74,7 @@ expense-tracker/
 │   ├── config.py             #   paths, currency, default categories
 │   ├── db.py                 #   connection, schema, transaction helper
 │   ├── auth.py               #   registration, password hashing, login
+│   ├── demo.py               #   demo account and generated data
 │   ├── models.py             #   dataclasses, money conversion, validation error
 │   ├── repository.py         #   CRUD for categories, expenses, budgets
 │   └── analytics.py          #   monthly summary, breakdowns, trends
@@ -169,6 +170,7 @@ The tests run against an in-memory SQLite database. They cover:
 |----------------------|---------|---------|
 | `EXPENSE_DB_PATH` | `data/expenses.db` | Location of the SQLite file |
 | `EXPENSE_CURRENCY` | `$` | Currency symbol shown in the UI |
+| `EXPENSE_DEMO_MODE` | off | Set to `true` to auto-create the `demo` account and show its login on the sign-in page. Meant for public demo deployments. |
 
 Example: `EXPENSE_CURRENCY=€ streamlit run app.py`
 
@@ -183,6 +185,27 @@ python scripts/seed_data.py --user alice --password 'a-long-password'   # seed a
 
 The demo password is meant for local use only. Don't seed a known password into
 a database that other people can reach.
+
+## Deploying (Streamlit Community Cloud)
+
+The app deploys for free from this GitHub repository:
+
+1. Sign in at <https://share.streamlit.io> with GitHub.
+2. Click **Create app**, choose **Deploy a public app from GitHub**, and fill in:
+   - **Repository:** `<your-username>/expense-tracker`
+   - **Branch:** `main`
+   - **Main file path:** `app.py`
+   - **App URL:** pick a subdomain, e.g. `expense-tracker-demo`
+3. Open **Advanced settings** and paste this into **Secrets**:
+   ```toml
+   EXPENSE_DEMO_MODE = "true"
+   ```
+4. Click **Deploy**. Every push to `main` redeploys automatically.
+
+> **Note:** Community Cloud's disk is temporary. The SQLite file is wiped when the
+> app restarts or goes to sleep, and the demo account is recreated on the next start.
+> That's fine for a portfolio demo. For lasting data, point the app at a hosted
+> database instead.
 
 ## Possible extensions
 

@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from expense_tracker import auth
+from expense_tracker import auth, config, demo
 from expense_tracker.models import ValidationError
 from ui_helpers import flash, get_connection, sign_in
 
@@ -12,6 +12,15 @@ _, center, _ = st.columns([1, 1.4, 1])
 with center:
     st.title("💰 Expense Tracker")
     st.caption("Track spending, set budgets, and see where your money goes.")
+
+    if config.DEMO_MODE:
+        st.info(
+            f"**Try the demo:** username `{demo.DEMO_USERNAME}`, password "
+            f"`{demo.DEMO_PASSWORD}`, or create your own account.\n\n"
+            "This is a public demo, and its data resets whenever the app restarts. "
+            "Please don't enter real financial information.",
+            icon="👋",
+        )
 
     sign_in_tab, register_tab = st.tabs(["Sign in", "Create account"])
 

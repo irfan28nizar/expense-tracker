@@ -108,3 +108,13 @@ def test_copy_budgets_only_copies_own(conn, uid, cats, bob):
     repo.set_budget(conn, uid, cats["Groceries"], "2026-02", 400)
     assert repo.copy_budgets(conn, bob, "2026-02", "2026-03") == 0
     assert repo.list_budgets(conn, uid, "2026-03") == []
+
+
+def test_ensure_demo_account_is_idempotent(conn):
+    from expense_tracker import demo
+
+    assert demo.ensure_demo_account(conn) is True
+    assert demo.ensure_demo_account(conn) is False
+    user = auth.authenticate(conn, demo.DEMO_USERNAME, demo.DEMO_PASSWORD)
+    assert user is not None
+    assert len(repo.list_expenses(conn, user.id)) > 0

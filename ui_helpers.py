@@ -8,7 +8,7 @@ from typing import List
 
 import streamlit as st
 
-from expense_tracker import config, db
+from expense_tracker import config, db, demo
 from expense_tracker.analytics import shift_month
 from expense_tracker.auth import User
 from expense_tracker.models import format_money, month_key
@@ -19,6 +19,8 @@ def get_connection() -> sqlite3.Connection:
     """One shared SQLite connection per server process, schema initialised once."""
     conn = db.connect()
     db.init_db(conn)
+    if config.DEMO_MODE:
+        demo.ensure_demo_account(conn)
     return conn
 
 

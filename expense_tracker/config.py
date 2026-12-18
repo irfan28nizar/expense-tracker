@@ -12,6 +12,10 @@ DB_PATH = Path(os.environ.get("EXPENSE_DB_PATH", PROJECT_ROOT / "data" / "expens
 
 CURRENCY_SYMBOL = os.environ.get("EXPENSE_CURRENCY", "$")
 
+# Public demo deployments: auto-create the demo account and show its login on the
+# sign-in page. Off by default so a private install never gets a known password.
+DEMO_MODE = os.environ.get("EXPENSE_DEMO_MODE", "").strip().lower() in {"1", "true", "yes", "on"}
+
 DEFAULT_CATEGORIES = [
     ("Food & Dining", "#E4572E"),
     ("Groceries", "#F3A712"),
