@@ -1,7 +1,6 @@
-"""Demo account with realistic generated data.
+"""Generated sample data for local development (used by scripts/seed_data.py).
 
-Used by scripts/seed_data.py, and by the app itself when EXPENSE_DEMO_MODE is
-enabled (e.g. on a public deployment, where the database starts empty).
+Never runs as part of the app itself.
 """
 
 from __future__ import annotations
@@ -81,10 +80,3 @@ def generate_data(
                     n_expenses += 1
     return n_expenses, n_budgets
 
-
-def ensure_demo_account(conn: sqlite3.Connection) -> bool:
-    """Create the demo account with data if it doesn't exist. Returns True if created."""
-    user_id, created = get_or_create_user(conn, DEMO_USERNAME, DEMO_PASSWORD)
-    if created:
-        generate_data(conn, user_id)
-    return created
